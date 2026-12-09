@@ -486,3 +486,5 @@ $RECYCLE.BIN/
 *.db-wal
 *.db-shm
 *.db-journal
+
+/LEEME.md
