@@ -54,6 +54,20 @@ else
             </div>
 
             <div class="mb-3">
+                <label for="product-material" class="form-label">Material</label>
+                <InputText id="product-material" class="form-control"
+                           @bind-Value="form.Material" maxlength="50" />
+                <ValidationMessage For="() => form.Material" />
+            </div>
+
+            <div class="mb-3">
+                <label for="product-color" class="form-label">Color</label>
+                <InputText id="product-color" class="form-control"
+                           @bind-Value="form.Color" maxlength="50" />
+                <ValidationMessage For="() => form.Color" />
+            </div>
+
+            <div class="mb-3">
                 <label for="product-price" class="form-label">Price (USD)</label>
                 <InputNumber id="product-price" class="form-control"
                              @bind-Value="form.Price"
@@ -106,6 +120,8 @@ else
                     <tr>
                         <th scope="col">Name</th>
                         <th scope="col">Description</th>
+                        <th scope="col">Material</th>
+                        <th scope="col">Color</th>
                         <th scope="col">Price (USD)</th>
                         <th scope="col">Actions</th>
                     </tr>
@@ -114,8 +130,17 @@ else
                     @foreach (var product in products)
                     {
                         <tr @key="product.Id">
-                            <td>@product.Name</td>
+                            <td>
+                                @product.Name
+                                <a href="@($"/products/{product.Id}")"
+                                   class="btn btn-outline-secondary btn-sm"
+                                   aria-label="@($"View details for {product.Name}")">
+                                    Details
+                                </a>
+                            </td>
                             <td>@product.Description</td>
+                            <td>@product.Material</td>
+                            <td>@product.Color</td>
                             <td>@product.Price.ToString("F2",
                                 System.Globalization.CultureInfo.InvariantCulture)</td>
                             <td>
@@ -232,6 +257,8 @@ else
 
             product.Name = form.Name.Trim();
             product.Description = form.Description.Trim();
+            product.Material = form.Material.Trim();
+            product.Color = form.Color.Trim();
             product.Price = decimal.Round(form.Price, 2);
 
             await db.SaveChangesAsync();
@@ -262,6 +289,8 @@ else
         {
             Name = product.Name,
             Description = product.Description,
+            Material = product.Material,
+            Color = product.Color,
             Price = product.Price
         };
         pendingDelete = null;
@@ -349,8 +378,18 @@ else
         [StringLength(500)]
         public string Description { get; set; } = "";
 
+        [Required(ErrorMessage = "Enter a material.")]
+        [StringLength(50)]
+        public string Material { get; set; } = "";
+
+        [Required(ErrorMessage = "Enter a color.")]
+        [StringLength(50)]
+        public string Color { get; set; } = "";
         [Range(typeof(decimal), "0.01", "999999.99", ParseLimitsInInvariantCulture = true,
             ErrorMessage = "Price must be between 0.01 and 999999.99.")]
         public decimal Price { get; set; }
     }
 }
+
+
+

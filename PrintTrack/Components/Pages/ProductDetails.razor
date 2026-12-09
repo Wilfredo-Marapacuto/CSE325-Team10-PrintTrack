@@ -1,0 +1,76 @@
+﻿@page "/products/{Id:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using PrintTrack.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Product details - PrintTrack</PageTitle>
+
+<h1>Product details</h1>
+
+@if (loading)
+{
+    <p>Loading product...</p>
+}
+else if (product is null)
+{
+    <div class="alert alert-warning" role="alert">
+        Product not found or access denied.
+    </div>
+}
+else
+{
+    <dl>
+        <dt>Name</dt>
+        <dd>@product.Name</dd>
+        <dt>Description</dt>
+        <dd>@product.Description</dd>
+        <dt>Material</dt>
+        <dd>@product.Material</dd>
+        <dt>Color</dt>
+        <dd>@product.Color</dd>
+        <dt>Price (USD)</dt>
+        <dd>@product.Price.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</dd>
+    </dl>
+}
+
+<a href="/products" class="btn btn-secondary">Back to products</a>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Product? product;
+    private bool loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        product = null;
+
+        try
+        {
+            var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (state.User.Identity?.IsAuthenticated != true ||
+                string.IsNullOrEmpty(userId))
+            {
+                return;
+            }
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            product = await db.Products.AsNoTracking()
+                .SingleOrDefaultAsync(item =>
+                    item.Id == Id && item.UserId == userId);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}
