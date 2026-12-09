@@ -1,0 +1,356 @@
+﻿@page "/products"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using PrintTrack.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Products â€” PrintTrack</PageTitle>
+
+<h1>My products</h1>
+<p>Manage the products offered by your 3D printing business.</p>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (loading)
+{
+    <p>Loading products...</p>
+}
+else
+{
+    <h2>@(editingId == 0 ? "Add product" : "Edit product")</h2>
+
+    <EditForm Model="form" OnValidSubmit="SaveProduct"
+              FormName="productForm" @key="form">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <fieldset disabled="@busy">
+            <div class="mb-3">
+                <label for="product-name" class="form-label">Name</label>
+                <InputText id="product-name" class="form-control"
+                           @bind-Value="form.Name" maxlength="100" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+
+            <div class="mb-3">
+                <label for="product-description"
+                       class="form-label">Description</label>
+                <InputTextArea id="product-description" class="form-control"
+                               @bind-Value="form.Description" maxlength="500" />
+                <ValidationMessage For="() => form.Description" />
+            </div>
+
+            <div class="mb-3">
+                <label for="product-price" class="form-label">Price (USD)</label>
+                <InputNumber id="product-price" class="form-control"
+                             @bind-Value="form.Price"
+                             min="0.01" max="999999.99" step="0.01" />
+                <ValidationMessage For="() => form.Price" />
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                @(busy ? "Saving..." : "Save product")
+            </button>
+
+            @if (editingId != 0)
+            {
+                <button type="button" class="btn btn-secondary"
+                        @onclick="CancelEdit">Cancel edit</button>
+            }
+        </fieldset>
+    </EditForm>
+
+    <hr />
+
+    @if (pendingDelete is not null)
+    {
+        <div class="alert alert-warning" role="alert">
+            <p>Delete <strong>@pendingDelete.Name</strong>?
+                This cannot be undone.</p>
+            <button type="button" class="btn btn-danger"
+                    disabled="@busy" @onclick="DeleteProduct">
+                Confirm delete
+            </button>
+            <button type="button" class="btn btn-secondary"
+                    disabled="@busy" @onclick="CancelDelete">
+                Cancel
+            </button>
+        </div>
+    }
+
+    <h2>Product list</h2>
+
+    @if (products.Count == 0)
+    {
+        <p>No products yet. Add your first product above.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <caption>Products belonging to your account.</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Price (USD)</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var product in products)
+                    {
+                        <tr @key="product.Id">
+                            <td>@product.Name</td>
+                            <td>@product.Description</td>
+                            <td>@product.Price.ToString("F2",
+                                System.Globalization.CultureInfo.InvariantCulture)</td>
+                            <td>
+                                <button type="button"
+                                        class="btn btn-outline-primary btn-sm"
+                                        disabled="@busy"
+                                        aria-label="@($"Edit {product.Name}")"
+                                        @onclick="() => EditProduct(product)">
+                                    Edit
+                                </button>
+                                <button type="button"
+                                        class="btn btn-outline-danger btn-sm"
+                                        disabled="@busy"
+                                        aria-label="@($"Delete {product.Name}")"
+                                        @onclick="() => RequestDelete(product)">
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<Product> products = new();
+    private ProductForm form = new();
+    private Product? pendingDelete;
+    private int editingId;
+    private bool loading = true;
+    private bool busy;
+    private string message = "";
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadProducts();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task<string> GetUserId()
+    {
+        var state =
+            await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        if (state.User.Identity?.IsAuthenticated != true)
+        {
+            throw new UnauthorizedAccessException(
+                "Please sign in to manage products.");
+        }
+
+        return state.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new UnauthorizedAccessException("User account not found.");
+    }
+
+    private async Task LoadProducts()
+    {
+        var userId = await GetUserId();
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        // Only load records owned by the signed-in user.
+        products = await db.Products
+            .AsNoTracking()
+            .Where(product => product.UserId == userId)
+            .OrderBy(product => product.Name)
+            .ToListAsync();
+    }
+
+    private async Task SaveProduct()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        message = "";
+        error = "";
+
+        try
+        {
+            var userId = await GetUserId();
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            Product product;
+
+            if (editingId == 0)
+            {
+                // The owner comes from authentication, never from form input.
+                product = new Product { UserId = userId };
+                db.Products.Add(product);
+            }
+            else
+            {
+                var existing = await db.Products.SingleOrDefaultAsync(
+                    item => item.Id == editingId && item.UserId == userId);
+
+                if (existing is null)
+                {
+                    error = "Product not found or access denied.";
+                    return;
+                }
+
+                product = existing;
+            }
+
+            product.Name = form.Name.Trim();
+            product.Description = form.Description.Trim();
+            product.Price = decimal.Round(form.Price, 2);
+
+            await db.SaveChangesAsync();
+
+            CancelEdit();
+            pendingDelete = null;
+            await LoadProducts();
+            message = "Product saved successfully.";
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            error = exception.Message;
+        }
+        catch (DbUpdateException)
+        {
+            error = "The product could not be saved. Please try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void EditProduct(Product product)
+    {
+        editingId = product.Id;
+        form = new ProductForm
+        {
+            Name = product.Name,
+            Description = product.Description,
+            Price = product.Price
+        };
+        pendingDelete = null;
+        message = "";
+        error = "";
+    }
+
+    private void CancelEdit()
+    {
+        editingId = 0;
+        form = new ProductForm();
+    }
+
+    private void RequestDelete(Product product)
+    {
+        pendingDelete = product;
+        message = "";
+        error = "";
+    }
+
+    private void CancelDelete()
+    {
+        pendingDelete = null;
+    }
+
+    private async Task DeleteProduct()
+    {
+        if (busy || pendingDelete is null)
+        {
+            return;
+        }
+
+        busy = true;
+        message = "";
+        error = "";
+
+        try
+        {
+            var userId = await GetUserId();
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            // Check ownership again before deleting the database record.
+            var product = await db.Products.SingleOrDefaultAsync(
+                item => item.Id == pendingDelete.Id && item.UserId == userId);
+
+            if (product is null)
+            {
+                error = "Product not found or access denied.";
+                pendingDelete = null;
+                return;
+            }
+
+            db.Products.Remove(product);
+            await db.SaveChangesAsync();
+
+            if (editingId == product.Id)
+            {
+                CancelEdit();
+            }
+
+            pendingDelete = null;
+            await LoadProducts();
+            message = "Product deleted successfully.";
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            error = exception.Message;
+        }
+        catch (DbUpdateException)
+        {
+            error = "The product could not be deleted. Please try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class ProductForm
+    {
+        [Required(ErrorMessage = "Enter a product name.")]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+
+        [StringLength(500)]
+        public string Description { get; set; } = "";
+
+        [Range(typeof(decimal), "0.01", "999999.99", ParseLimitsInInvariantCulture = true,
+            ErrorMessage = "Price must be between 0.01 and 999999.99.")]
+        public decimal Price { get; set; }
+    }
+}
