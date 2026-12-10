@@ -44,12 +44,33 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
-builder.Services.AddSingleton<IEmailSender<ApplicationUser>,
-    IdentityNoOpEmailSender>();
+builder.Services.AddSingleton<IEmailSender<ApplicationUser>, PrintTrack.Services.GmailEmailSender>();
 
 builder.Services.AddScoped<PrintTrack.Services.OrderService>();
 
 var app = builder.Build();
+
+// Enable explicitly on a single-instance deployment to initialize its database.
+if (app.Configuration.GetValue<bool>("ApplyMigrationsOnStartup"))
+{
+    var sqliteSettings =
+        new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString);
+
+    var databasePath = Path.GetFullPath(sqliteSettings.DataSource);
+    var databaseDirectory = Path.GetDirectoryName(databasePath);
+
+    if (!string.IsNullOrEmpty(databaseDirectory))
+    {
+        Directory.CreateDirectory(databaseDirectory);
+    }
+
+    using var scope = app.Services.CreateScope();
+    var factory = scope.ServiceProvider
+        .GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+
+    using var db = factory.CreateDbContext();
+    db.Database.Migrate();
+}
 
 if (app.Environment.IsDevelopment())
 {
