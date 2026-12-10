@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components.Authorization;
+﻿using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PrintTrack.Components;
@@ -46,6 +46,8 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>,
     IdentityNoOpEmailSender>();
+
+builder.Services.AddScoped<PrintTrack.Services.OrderService>();
 
 var app = builder.Build();
 

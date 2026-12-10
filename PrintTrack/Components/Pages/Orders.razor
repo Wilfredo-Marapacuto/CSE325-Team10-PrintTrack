@@ -1,0 +1,388 @@
+﻿@page "/orders"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using PrintTrack.Data
+@using PrintTrack.Services
+@inject OrderService OrderService
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<Orders> Logger
+
+<PageTitle>Orders - PrintTrack</PageTitle>
+
+<h1>My orders</h1>
+<p>Manage customer orders and delivery deadlines.</p>
+<a href="/products">Manage products</a>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (loading)
+{
+    <p>Loading orders...</p>
+}
+else if (!ready)
+{
+    <p>Orders could not be loaded. Please refresh the page to try again.</p>
+}
+else
+{
+    <h2>@(form.Id == 0 ? "Add order" : "Edit order")</h2>
+
+    @if (products.Count == 0)
+    {
+        <p>Create a product before adding an order.</p>
+    }
+    else
+    {
+        <EditForm Model="form" OnValidSubmit="SaveOrder"
+                  FormName="orderForm" @key="form">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <fieldset disabled="@busy">
+                <div class="mb-3">
+                    <label for="customer" class="form-label">Customer name</label>
+                    <InputText id="customer" class="form-control"
+                               @bind-Value="form.CustomerName" maxlength="100" />
+                    <ValidationMessage For="() => form.CustomerName" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="product" class="form-label">Product</label>
+                    <InputSelect id="product" class="form-select"
+                                 @bind-Value="form.ProductId">
+                        <option value="0">Select a product</option>
+                        @foreach (var product in products)
+                        {
+                            <option value="@product.Id">@product.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => form.ProductId" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="quantity" class="form-label">Quantity</label>
+                    <InputNumber id="quantity" class="form-control"
+                                 @bind-Value="form.Quantity"
+                                 min="1" max="100000" step="1" />
+                    <ValidationMessage For="() => form.Quantity" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="order-date" class="form-label">Order date</label>
+                    <InputDate id="order-date" class="form-control"
+                               @bind-Value="form.OrderDate" />
+                    <ValidationMessage For="() => form.OrderDate" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="due-date" class="form-label">Due date</label>
+                    <InputDate id="due-date" class="form-control"
+                               @bind-Value="form.DueDate" />
+                    <ValidationMessage For="() => form.DueDate" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="notes" class="form-label">Notes</label>
+                    <InputTextArea id="notes" class="form-control"
+                                   @bind-Value="form.Notes" maxlength="1000" />
+                    <ValidationMessage For="() => form.Notes" />
+                </div>
+
+                <p>Unit price: $@Money(PreviewPrice).
+                    Estimated total: $@Money(PreviewPrice * form.Quantity).</p>
+                <p class="text-muted">
+                    Existing orders retain their saved unit price.
+                    Selecting a different product uses its current price.
+                </p>
+
+                <button type="submit" class="btn btn-primary">
+                    @(busy ? "Saving..." : "Save order")
+                </button>
+                @if (form.Id != 0)
+                {
+                    <button type="button" class="btn btn-secondary"
+                            @onclick="CancelEdit">Cancel edit</button>
+                }
+            </fieldset>
+        </EditForm>
+    }
+
+    <hr />
+    <h2>Order list</h2>
+
+    @if (pendingDelete is not null)
+    {
+        <div class="alert alert-warning" role="alert">
+            <p>Delete order #@pendingDelete.Id for @pendingDelete.CustomerName?</p>
+            <button type="button" class="btn btn-danger"
+                    disabled="@busy" @onclick="DeleteOrder">Confirm delete</button>
+            <button type="button" class="btn btn-secondary"
+                    disabled="@busy" @onclick="CancelDelete">Cancel</button>
+        </div>
+    }
+
+    @if (orders.Count == 0)
+    {
+        <p>No orders yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <caption>Orders belonging to your account. Prices are in USD.</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Order</th>
+                        <th scope="col">Customer</th>
+                        <th scope="col">Product</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Unit price</th>
+                        <th scope="col">Total</th>
+                        <th scope="col">Order date</th>
+                        <th scope="col">Due date</th>
+                        <th scope="col">Notes</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in orders)
+                    {
+                        <tr @key="order.Id">
+                            <td>@order.Id</td>
+                            <td>@order.CustomerName</td>
+                            <td>@order.Product.Name</td>
+                            <td>@order.Quantity</td>
+                            <td>$@Money(order.UnitPrice)</td>
+                            <td>$@Money(order.Total)</td>
+                            <td>@order.OrderDate.ToString("yyyy-MM-dd")</td>
+                            <td>@order.DueDate.ToString("yyyy-MM-dd")</td>
+                            <td>@order.Notes</td>
+                            <td>
+                                <button type="button"
+                                        class="btn btn-outline-primary btn-sm"
+                                        disabled="@busy"
+                                        aria-label="@($"Edit order {order.Id}")"
+                                        @onclick="() => EditOrder(order)">Edit</button>
+                                <button type="button"
+                                        class="btn btn-outline-danger btn-sm"
+                                        disabled="@busy"
+                                        aria-label="@($"Delete order {order.Id}")"
+                                        @onclick="() => RequestDelete(order)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<Order> orders = new();
+    private List<Product> products = new();
+    private OrderForm form = new();
+    private Order? pendingDelete;
+    private bool loading = true;
+    private bool ready;
+    private bool busy;
+    private string message = "";
+    private string error = "";
+
+    private decimal PreviewPrice =>
+        orders.FirstOrDefault(order =>
+            order.Id == form.Id && order.ProductId == form.ProductId)?.UnitPrice
+        ?? products.FirstOrDefault(product =>
+            product.Id == form.ProductId)?.Price
+        ?? 0m;
+
+    private static string Money(decimal value) =>
+        value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task<string> GetUserId()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated != true)
+            throw new UnauthorizedAccessException("Please sign in.");
+
+        return state.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new UnauthorizedAccessException("User account not found.");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadData();
+            ready = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Unable to load orders.");
+            error = "Orders could not be loaded. Please try again.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadData()
+    {
+        var userId = await GetUserId();
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        products = await db.Products.AsNoTracking()
+            .Where(product => product.UserId == userId)
+            .OrderBy(product => product.Name)
+            .ToListAsync();
+
+        orders = await OrderService.GetOrdersAsync(userId);
+    }
+
+    private async Task SaveOrder()
+    {
+        if (busy) return;
+        busy = true;
+        message = "";
+        error = "";
+
+        try
+        {
+            await OrderService.SaveAsync(await GetUserId(), new Order
+            {
+                Id = form.Id,
+                CustomerName = form.CustomerName,
+                ProductId = form.ProductId,
+                Quantity = form.Quantity,
+                OrderDate = form.OrderDate!.Value,
+                DueDate = form.DueDate!.Value,
+                Notes = form.Notes
+            });
+
+            CancelEdit();
+            pendingDelete = null;
+            message = "Order saved successfully.";
+            await LoadData();
+        }
+        catch (ValidationException exception)
+        {
+            error = exception.Message;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            error = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Unable to save or reload order.");
+            error = string.IsNullOrEmpty(message)
+                ? "The order could not be saved. Please try again."
+                : "The order was saved, but the list could not be refreshed. Reload the page.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void EditOrder(Order order)
+    {
+        form = new OrderForm
+        {
+            Id = order.Id,
+            CustomerName = order.CustomerName,
+            ProductId = order.ProductId,
+            Quantity = order.Quantity,
+            OrderDate = order.OrderDate,
+            DueDate = order.DueDate,
+            Notes = order.Notes
+        };
+        pendingDelete = null;
+        message = "";
+        error = "";
+    }
+
+    private void CancelEdit() => form = new OrderForm();
+
+    private void RequestDelete(Order order)
+    {
+        pendingDelete = order;
+        message = "";
+        error = "";
+    }
+
+    private void CancelDelete() => pendingDelete = null;
+
+    private async Task DeleteOrder()
+    {
+        if (busy || pendingDelete is null) return;
+        busy = true;
+        message = "";
+        error = "";
+
+        try
+        {
+            var id = pendingDelete.Id;
+            await OrderService.DeleteAsync(await GetUserId(), id);
+            if (form.Id == id) CancelEdit();
+            pendingDelete = null;
+            message = "Order deleted successfully.";
+            await LoadData();
+        }
+        catch (ValidationException exception)
+        {
+            error = exception.Message;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            error = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Unable to delete or reload order.");
+            error = string.IsNullOrEmpty(message)
+                ? "The order could not be deleted. Please try again."
+                : "The order was deleted, but the list could not be refreshed. Reload the page.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class OrderForm
+    {
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "Enter a customer name.")]
+        [StringLength(100)]
+        public string CustomerName { get; set; } = "";
+
+        [Range(1, int.MaxValue, ErrorMessage = "Select a product.")]
+        public int ProductId { get; set; }
+
+        [Range(1, 100000, ErrorMessage = "Quantity must be between 1 and 100000.")]
+        public int Quantity { get; set; } = 1;
+
+        [Required(ErrorMessage = "Enter an order date.")]
+        public DateTime? OrderDate { get; set; } = DateTime.Today;
+
+        [Required(ErrorMessage = "Enter a due date.")]
+        public DateTime? DueDate { get; set; } = DateTime.Today.AddDays(7);
+
+        [StringLength(1000)]
+        public string Notes { get; set; } = "";
+    }
+}

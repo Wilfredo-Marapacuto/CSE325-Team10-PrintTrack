@@ -343,6 +343,14 @@ else
                 return;
             }
 
+            // Keep products that are referenced by existing orders.
+            if (await db.Orders.AnyAsync(order => order.ProductId == product.Id))
+            {
+                error = "This product cannot be deleted because it is linked to an order.";
+                pendingDelete = null;
+                return;
+            }
+
             db.Products.Remove(product);
             await db.SaveChangesAsync();
 
@@ -390,6 +398,7 @@ else
         public decimal Price { get; set; }
     }
 }
+
 
 
 
