@@ -1,0 +1,122 @@
+﻿@page "/orders/{Id:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using PrintTrack.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<OrderDetails> Logger
+
+<PageTitle>Order details - PrintTrack</PageTitle>
+
+<h1>Order details</h1>
+
+@if (loading)
+{
+    <p>Loading order...</p>
+}
+else if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (order is null)
+{
+    <div class="alert alert-warning" role="alert">
+        Order not found or access denied.
+    </div>
+}
+else
+{
+    <dl>
+        <dt>Order number</dt>
+        <dd>@order.Id</dd>
+
+        <dt>Customer</dt>
+        <dd>@order.CustomerName</dd>
+
+        <dt>Product</dt>
+        <dd>@order.Product.Name</dd>
+
+        <dt>Quantity</dt>
+        <dd>@order.Quantity</dd>
+
+        <dt>Saved unit price (USD)</dt>
+        <dd>@Money(order.UnitPrice)</dd>
+
+        <dt>Total (USD)</dt>
+        <dd>@Money(order.Total)</dd>
+
+        <dt>Order date</dt>
+        <dd>@order.OrderDate.ToString("yyyy-MM-dd")</dd>
+
+        <dt>Due date</dt>
+        <dd>@order.DueDate.ToString("yyyy-MM-dd")</dd>
+
+        <dt>Status</dt>
+        <dd>@StatusLabel(order.Status)</dd>
+
+        <dt>Notes</dt>
+        <dd>@order.Notes</dd>
+    </dl>
+}
+
+<a href="/orders" class="btn btn-secondary">Back to orders</a>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Order? order;
+    private bool loading = true;
+    private string error = "";
+
+    private static string Money(decimal value) =>
+        value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "Pending",
+        OrderStatus.InProduction => "In Production",
+        OrderStatus.Delivered => "Delivered",
+        _ => "Unknown"
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        order = null;
+        error = "";
+
+        try
+        {
+            var state =
+                await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+            var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (state.User.Identity?.IsAuthenticated != true ||
+                string.IsNullOrEmpty(userId))
+            {
+                return;
+            }
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            // Only return an order owned by the signed-in account.
+            order = await db.Orders.AsNoTracking()
+                .Include(item => item.Product)
+                .SingleOrDefaultAsync(item =>
+                    item.Id == Id && item.UserId == userId);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Unable to load order details.");
+            error = "Order details could not be loaded. Please try again.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

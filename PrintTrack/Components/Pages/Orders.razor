@@ -122,6 +122,33 @@ else
     <hr />
     <h2>Order list</h2>
 
+    <section class="row g-3 mb-3" aria-label="Order filters">
+        <div class="col-md-6">
+            <label for="customer-search" class="form-label">
+                Search by customer name
+            </label>
+            <input id="customer-search" type="search"
+                   class="form-control"
+                   @bind="customerSearch" @bind:event="oninput"
+                   maxlength="100" />
+        </div>
+
+        <div class="col-md-4">
+            <label for="status-filter" class="form-label">Filter by status</label>
+            <select id="status-filter" class="form-select" @bind="statusFilter">
+                <option value="">All statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="InProduction">In Production</option>
+                <option value="Delivered">Delivered</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="button" class="btn btn-outline-secondary"
+                    @onclick="ClearFilters">Clear</button>
+        </div>
+    </section>
+
     @if (pendingDelete is not null)
     {
         <div class="alert alert-warning" role="alert">
@@ -133,9 +160,9 @@ else
         </div>
     }
 
-    @if (orders.Count == 0)
+    @if (FilteredOrders.Count == 0)
     {
-        <p>No orders yet.</p>
+        <p role="status">@(orders.Count == 0 ? "No orders yet. Create your first order above." : "No orders match your filters. Change the search or select Clear.")</p>
     }
     else
     {
@@ -153,14 +180,22 @@ else
                         <th scope="col">Order date</th>
                         <th scope="col">Due date</th>
                         <th scope="col">Notes</th>
+                        <th scope="col">Status</th>
                         <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var order in orders)
+                    @foreach (var order in FilteredOrders)
                     {
                         <tr @key="order.Id">
-                            <td>@order.Id</td>
+                            <td>
+                                @order.Id
+                                <a href="@($"/orders/{order.Id}")"
+                                   class="btn btn-outline-secondary btn-sm"
+                                   aria-label="@($"View details for order {order.Id}")">
+                                    Details
+                                </a>
+                            </td>
                             <td>@order.CustomerName</td>
                             <td>@order.Product.Name</td>
                             <td>@order.Quantity</td>
@@ -169,6 +204,17 @@ else
                             <td>@order.OrderDate.ToString("yyyy-MM-dd")</td>
                             <td>@order.DueDate.ToString("yyyy-MM-dd")</td>
                             <td>@order.Notes</td>
+                            <td>
+                                <select class="form-select"
+                                        aria-label="@($"Status for order {order.Id}")"
+                                        value="@order.Status"
+                                        disabled="@busy"
+                                        @onchange="args => ChangeStatus(order.Id, args)">
+                                    <option value="Pending">Pending</option>
+                                    <option value="InProduction">In Production</option>
+                                    <option value="Delivered">Delivered</option>
+                                </select>
+                            </td>
                             <td>
                                 <button type="button"
                                         class="btn btn-outline-primary btn-sm"
@@ -362,6 +408,70 @@ else
         }
     }
 
+    private async Task ChangeStatus(int orderId, ChangeEventArgs args)
+    {
+        if (busy) return;
+        busy = true;
+        message = "";
+        error = "";
+
+        try
+        {
+            if (!Enum.TryParse<OrderStatus>(
+                    args.Value?.ToString(), out var status) ||
+                !Enum.IsDefined(typeof(OrderStatus), status))
+            {
+                error = "Select a valid order status.";
+                return;
+            }
+
+            await OrderService.UpdateStatusAsync(
+                await GetUserId(), orderId, status);
+
+            message = "Order status updated successfully.";
+            await LoadData();
+        }
+        catch (ValidationException exception)
+        {
+            error = exception.Message;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            error = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Unable to update or reload order status.");
+            error = string.IsNullOrEmpty(message)
+                ? "Status could not be updated. Refresh the page and try again."
+                : "Status was saved, but the list could not be refreshed. Reload the page.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private string customerSearch = "";
+    private string statusFilter = "";
+
+    private List<Order> FilteredOrders => orders
+        .Where(order =>
+            string.IsNullOrWhiteSpace(customerSearch) ||
+            order.CustomerName.Contains(
+                customerSearch.Trim(),
+                StringComparison.OrdinalIgnoreCase))
+        .Where(order =>
+            string.IsNullOrEmpty(statusFilter) ||
+            order.Status.ToString() == statusFilter)
+        .ToList();
+
+    private void ClearFilters()
+    {
+        customerSearch = "";
+        statusFilter = "";
+    }
+
     private sealed class OrderForm
     {
         public int Id { get; set; }
@@ -386,3 +496,6 @@ else
         public string Notes { get; set; } = "";
     }
 }
+
+
+

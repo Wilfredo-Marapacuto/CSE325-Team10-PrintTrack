@@ -1,7 +1,74 @@
 ﻿@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Home - PrintTrack</PageTitle>
 
-<h1>Hello, world!</h1>
+<section class="mb-4">
+    <h1>PrintTrack</h1>
+    <p class="lead">
+        Organize your 3D printing products and customer orders in one place.
+    </p>
+    <p>
+        Maintain your product catalog, calculate order totals,
+        and keep delivery deadlines organized.
+    </p>
+</section>
 
-Welcome to your new app.
+<AuthorizeView>
+    <Authorized>
+        <div class="row g-4">
+            <section class="col-md-6" aria-labelledby="products-heading">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h2 id="products-heading" class="h4">Product catalog</h2>
+                        <p>
+                            Manage product names, descriptions, materials,
+                            colors, and unit prices.
+                        </p>
+                        <a href="/products" class="btn btn-primary">
+                            Manage products
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            <section class="col-md-6" aria-labelledby="orders-heading">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h2 id="orders-heading" class="h4">Customer orders</h2>
+                        <p>
+                            Record customer requests, quantities, dates,
+                            and notes. Existing orders retain their saved prices.
+                        </p>
+                        <a href="/orders" class="btn btn-primary">
+                            Manage orders
+                        </a>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section class="mt-4" aria-labelledby="getting-started">
+            <h2 id="getting-started" class="h4">Getting started</h2>
+            <ol>
+                <li>Add a product with its material, color, and price.</li>
+                <li>Create an order using a product from your catalog.</li>
+                <li>Review quantities, totals, and delivery deadlines.</li>
+            </ol>
+            <p>
+                Products linked to orders cannot be deleted.
+                Each account manages its own products and orders.
+            </p>
+        </section>
+    </Authorized>
+
+    <NotAuthorized>
+        <h2 class="h4">Start organizing your business</h2>
+        <p>Create an account or sign in to access your products and orders.</p>
+        <a href="/Account/Register" class="btn btn-primary me-2">
+            Create account
+        </a>
+        <a href="/Account/Login" class="btn btn-outline-primary">
+            Sign in
+        </a>
+    </NotAuthorized>
+</AuthorizeView>

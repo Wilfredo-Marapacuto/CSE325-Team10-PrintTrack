@@ -102,9 +102,29 @@ public sealed class OrderService(
         await db.SaveChangesAsync();
     }
 
+    public async Task UpdateStatusAsync(
+        string userId, int orderId, OrderStatus status)
+    {
+        CheckUser(userId);
+
+        if (!Enum.IsDefined(typeof(OrderStatus), status))
+            throw new ValidationException("Select a valid order status.");
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+
+        // Only the owner may update an order's production status.
+        var order = await db.Orders.SingleOrDefaultAsync(item =>
+            item.Id == orderId && item.UserId == userId)
+            ?? throw new ValidationException("Order not found or access denied.");
+
+        order.Status = status;
+        await db.SaveChangesAsync();
+    }
+
     private static void CheckUser(string userId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             throw new UnauthorizedAccessException("Please sign in to manage orders.");
     }
 }
+

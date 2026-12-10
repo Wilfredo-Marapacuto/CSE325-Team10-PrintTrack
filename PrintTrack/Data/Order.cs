@@ -7,6 +7,9 @@ public class Order
 {
     public int Id { get; set; }
 
+    [EnumDataType(typeof(OrderStatus))]
+    public OrderStatus Status { get; set; } = OrderStatus.Pending;
+
     [Required]
     public string UserId { get; set; } = "";
 
@@ -38,3 +41,4 @@ public class Order
     [NotMapped]
     public decimal Total => Quantity * UnitPrice;
 }
+
