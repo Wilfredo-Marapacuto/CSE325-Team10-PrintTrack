@@ -1,9 +1,10 @@
-﻿# PrintTrack
+# PrintTrack
 
 A Blazor application for small 3D printing businesses to manage products,
 customer orders, delivery deadlines, and production status.
 
 ## Project links
+- Sitio publicado: https://printtrack-team10.premiumasp.net
 - GitHub: https://github.com/Wilfredo-Marapacuto/CSE325-Team10-PrintTrack
 - Trello: https://trello.com/b/Chwb3R3h/cse325-team-10-printtrack
 
@@ -28,13 +29,15 @@ Configure SQLite through ConnectionStrings:DefaultConnection.
 Do not commit credentials or production databases.
 
 ## Account setup
-Select Register, enter your account information, and register.
-In local development, follow the confirmation link displayed by the app.
-Then select Login. Use Logout when finished.
-The current email sender does not send messages.
-Production confirmation and password recovery need a real email service.
-Development confirmation links must not be exposed publicly.
-
+Selecciona Register (Registrarse), introduce tu correo y una contraseña.
+Abre el correo de PrintTrack y pulsa el enlace para confirmar tu cuenta.
+Después selecciona Login (Iniciar sesión).
+El envío de confirmaciones y recuperación de contraseñas utiliza Gmail.
+Si no llega el mensaje, revisa correo no deseado o solicita el reenvío.
+Las cuentas locales y las del sitio publicado son independientes.
+Para ejecutar el envío de correo localmente, configura Email:Address y
+Email:AppPassword mediante secretos de usuario de .NET.
+Nunca guardes contraseñas en el repositorio.
 ## Products
 Open Products and enter a name, material, color, and price.
 Description is optional. Select Save product.
@@ -89,17 +92,27 @@ keyboard, Lighthouse, and accessibility audits.
 A successful build does not establish accessibility compliance.
 
 ## Deployment
-Cloud deployment is required and is not yet complete.
-The host must support ASP.NET Core and Blazor Server connections.
-Configure persistent SQLite storage, persistent Data Protection keys,
-HTTPS, email delivery, and database migrations.
-Keep the database outside publicly served directories.
-
+Sitio publicado: https://printtrack-team10.premiumasp.net
+Proveedor: MonsterASP.NET, plan Premium, servidor Windows de 64 bits.
+HTTPS y la redirección automática a HTTPS están activados.
+La aplicación se publica en configuración Release para win-x64.
+Los archivos publicados se comprimen y extraen en la raíz del sitio.
+SQLite se configura mediante ConnectionStrings__DefaultConnection,
+con la base de datos en la carpeta privada, fuera de la raíz pública.
+ApplyMigrationsOnStartup=true aplica las migraciones al iniciar.
+El perfil de usuario de IIS está habilitado para permitir la
+persistencia de las claves de protección de datos.
+ASPNETCORE_ENVIRONMENT=Production configura el entorno de producción.
+Email__Address y Email__AppPassword configuran Gmail en el servidor.
+Las credenciales y la base de datos no se incluyen en el repositorio.
+Se comprobó el acceso al sitio publicado y el inicio de sesión.
+El autor también informó que las pruebas funcionales funcionaron.
 ## Code organization
 Components/Pages contains the application pages.
 Components/Layout contains navigation and layout.
 Data contains models, database context, and migrations.
 Services/OrderService.cs handles order operations and ownership checks.
+Services/GmailEmailSender.cs envia confirmaciones y recuperacion por Gmail.
 
 ## Author
 Wilfredo Jose Marapacuto Verastegui
