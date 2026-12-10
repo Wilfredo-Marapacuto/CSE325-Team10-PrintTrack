@@ -4,7 +4,7 @@ A Blazor application for small 3D printing businesses to manage products,
 customer orders, delivery deadlines, and production status.
 
 ## Project links
-- Sitio publicado: https://printtrack-team10.premiumasp.net
+- Live website: https://printtrack-team10.premiumasp.net
 - GitHub: https://github.com/Wilfredo-Marapacuto/CSE325-Team10-PrintTrack
 - Trello: https://trello.com/b/Chwb3R3h/cse325-team-10-printtrack
 
@@ -29,15 +29,15 @@ Configure SQLite through ConnectionStrings:DefaultConnection.
 Do not commit credentials or production databases.
 
 ## Account setup
-Selecciona Register (Registrarse), introduce tu correo y una contraseña.
-Abre el correo de PrintTrack y pulsa el enlace para confirmar tu cuenta.
-Después selecciona Login (Iniciar sesión).
-El envío de confirmaciones y recuperación de contraseñas utiliza Gmail.
-Si no llega el mensaje, revisa correo no deseado o solicita el reenvío.
-Las cuentas locales y las del sitio publicado son independientes.
-Para ejecutar el envío de correo localmente, configura Email:Address y
-Email:AppPassword mediante secretos de usuario de .NET.
-Nunca guardes contraseñas en el repositorio.
+Select Register and enter your email address and a password.
+Open the PrintTrack confirmation email and follow its link.
+Then select Login. Use Logout when finished.
+Confirmation and password recovery messages are sent through Gmail.
+If a message does not arrive, check spam or request another email.
+Local accounts and deployed website accounts are independent.
+For local email delivery, configure Email:Address and Email:AppPassword
+using .NET user secrets. Never commit passwords to the repository.
+
 ## Products
 Open Products and enter a name, material, color, and price.
 Description is optional. Select Save product.
@@ -92,27 +92,35 @@ keyboard, Lighthouse, and accessibility audits.
 A successful build does not establish accessibility compliance.
 
 ## Deployment
-Sitio publicado: https://printtrack-team10.premiumasp.net
-Proveedor: MonsterASP.NET, plan Premium, servidor Windows de 64 bits.
-HTTPS y la redirección automática a HTTPS están activados.
-La aplicación se publica en configuración Release para win-x64.
-Los archivos publicados se comprimen y extraen en la raíz del sitio.
-SQLite se configura mediante ConnectionStrings__DefaultConnection,
-con la base de datos en la carpeta privada, fuera de la raíz pública.
-ApplyMigrationsOnStartup=true aplica las migraciones al iniciar.
-El perfil de usuario de IIS está habilitado para permitir la
-persistencia de las claves de protección de datos.
-ASPNETCORE_ENVIRONMENT=Production configura el entorno de producción.
-Email__Address y Email__AppPassword configuran Gmail en el servidor.
-Las credenciales y la base de datos no se incluyen en el repositorio.
-Se comprobó el acceso al sitio publicado y el inicio de sesión.
-El autor también informó que las pruebas funcionales funcionaron.
+Live website: https://printtrack-team10.premiumasp.net
+
+The application is hosted on MonsterASP.NET Premium using Windows x64.
+HTTPS and automatic HTTPS redirection are enabled.
+Publish in Release configuration for win-x64, compress the published
+files, and extract them into the website root.
+
+Server environment variables:
+- ASPNETCORE_ENVIRONMENT: Production
+- ApplyMigrationsOnStartup: true
+- ConnectionStrings__DefaultConnection: Data Source=..\private\printtrack.db;Cache=Shared
+- Email__Address: Gmail sender address
+- Email__AppPassword: Google application password
+
+SQLite is stored in the private folder outside the public website root.
+Database migrations are applied on startup.
+The IIS user profile is enabled to support Data Protection key persistence.
+Credentials and the production database are excluded from the repository.
+
+The deployed website and sign-in were checked.
+The author reported that functional testing of the deployed app succeeded.
+Accessibility, keyboard, and mobile reviews remain pending.
+
 ## Code organization
 Components/Pages contains the application pages.
 Components/Layout contains navigation and layout.
 Data contains models, database context, and migrations.
 Services/OrderService.cs handles order operations and ownership checks.
-Services/GmailEmailSender.cs envia confirmaciones y recuperacion por Gmail.
+Services/GmailEmailSender.cs sends confirmation and password recovery emails through Gmail.
 
 ## Author
 Wilfredo Jose Marapacuto Verastegui
